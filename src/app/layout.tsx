@@ -5,6 +5,7 @@ import { LanguageProvider } from "@/context/LanguageContext";
 import { AuthProvider } from "@/context/AuthContext";
 import Navbar from "@/components/layout/Navbar";
 import BottomNav from "@/components/layout/BottomNav";
+import MainWrapper from "@/components/layout/MainWrapper";
 import LanguageSelectorModal from "@/components/modals/LanguageSelectorModal";
 import SplashScreen from "@/components/common/SplashScreen";
 import GlobalProgressBar from "@/components/common/GlobalProgressBar";
@@ -65,9 +66,7 @@ export default function RootLayout({
               </Suspense>
               <SplashScreen />
               <Navbar />
-              <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-20 md:pb-8">
-                {children}
-              </main>
+              <MainWrapper>{children}</MainWrapper>
               <BottomNav />
               <LanguageSelectorModal />
             </AuthProvider>
