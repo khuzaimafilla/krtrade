@@ -25,7 +25,7 @@ import {
 
 export default function JournalPage() {
   const { t } = useLanguage();
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
   const [trades, setTrades] = useState<TradeLog[]>([]);
   const currency = user?.accountCurrency || 'USD';
 
@@ -45,15 +45,32 @@ export default function JournalPage() {
   // Victory Card
   const [shareCardTrade, setShareCardTrade] = useState<TradeLog | null>(null);
 
-  const handleRestoreComplete = (backup: KRBackupData) => {
+  const handleRestoreComplete = async (backup: KRBackupData) => {
     const restored = backup.trades;
+    if (user?.id && !isGuest) {
+      try {
+        const res = await fetch('/api/trades/restore', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ trades: restored }),
+        });
+        if (res.ok) {
+          const { trades: savedTrades } = await res.json();
+          setTrades(savedTrades);
+          setStoredTrades(savedTrades);
+          return;
+        }
+      } catch (err) {
+        console.error('Restore to server failed, falling back to local cache:', err);
+      }
+    }
     setTrades(restored);
     setStoredTrades(restored);
   };
 
   useEffect(() => {
     async function loadTrades() {
-      if (user) {
+      if (user?.id && !isGuest) {
         try {
           const res = await fetch('/api/trades');
           if (res.ok) {
@@ -69,7 +86,7 @@ export default function JournalPage() {
       setTrades(getStoredTrades());
     }
     loadTrades();
-  }, [user]);
+  }, [user?.id, isGuest]);
 
   const saveTradesToStorage = (updated: TradeLog[]) => {
     setTrades(updated);
@@ -77,7 +94,7 @@ export default function JournalPage() {
   };
 
   const handleAddOrUpdate = async (tradeData: Omit<TradeLog, 'id'> & { id?: string }) => {
-    if (user) {
+    if (user && !isGuest) {
       if (tradeData.id) {
         // Update existing
         try {
@@ -125,9 +142,11 @@ export default function JournalPage() {
 
   const handleDelete = async (id: string) => {
     if (confirm('Apakah Anda yakin ingin menghapus transaksi ini dari jurnal?')) {
-      try {
-        await fetch(`/api/trades/${id}`, { method: 'DELETE' });
-      } catch { /* fallback */ }
+      if (!isGuest) {
+        try {
+          await fetch(`/api/trades/${id}`, { method: 'DELETE' });
+        } catch { /* fallback */ }
+      }
       const updated = trades.filter((t) => t.id !== id);
       saveTradesToStorage(updated);
     }
@@ -385,7 +404,7 @@ export default function JournalPage() {
                         ) : (
                           <ArrowDownRight className="w-4 h-4 mr-0.5" />
                         )}
-                        {trd.pnl >= 0 ? '+' : ''}{formatCurrencyAmount(Math.abs(trd.pnl), currency)}
+                        {trd.pnl > 0 ? '+' : ''}{formatCurrencyAmount(trd.pnl, currency)}
                       </span>
                     </td>
 

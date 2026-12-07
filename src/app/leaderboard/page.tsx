@@ -7,11 +7,12 @@ import { TradingStyle, LeaderboardEntry } from '@/types';
 import AddFriendModal from '@/components/modals/AddFriendModal';
 import UserProfileModal, { PublicUserProfile } from '@/components/modals/UserProfileModal';
 import CreatorBadge from '@/components/common/CreatorBadge';
+import LoginRequiredGate from '@/components/common/LoginRequiredGate';
 import { Users, Crown, UserPlus, RefreshCw, Eye } from 'lucide-react';
 
 export default function LeaderboardPage() {
   const { t } = useLanguage();
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, isGuest } = useAuth();
   const [isAddFriendOpen, setIsAddFriendOpen] = useState(false);
   const [leaderboardEntries, setLeaderboardEntries] = useState<LeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -25,6 +26,10 @@ export default function LeaderboardPage() {
 
   // ── Fetch leaderboard data from Prisma API ────────────────────────────────
   const fetchLeaderboard = useCallback(async () => {
+    if (isGuest) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch('/api/leaderboard');
@@ -33,7 +38,7 @@ export default function LeaderboardPage() {
         // Determine if each entry is the current user
         const entries = data.entries.map((entry: LeaderboardEntry) => ({
           ...entry,
-          isMe: Boolean(currentUser && entry.id === currentUser.id),
+          isMe: Boolean(currentUser?.id && entry.id === currentUser.id),
         }));
         setLeaderboardEntries(entries);
       }
@@ -42,7 +47,7 @@ export default function LeaderboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [currentUser]);
+  }, [currentUser?.id, isGuest]);
 
   useEffect(() => {
     fetchLeaderboard();
@@ -80,6 +85,15 @@ export default function LeaderboardPage() {
     });
     setIsProfileModalOpen(true);
   };
+
+  if (isGuest) {
+    return (
+      <LoginRequiredGate
+        featureName="Leaderboard & Pertemanan"
+        description="Papan peringkat dan fitur tambah teman melibatkan profil trader lain. Login dengan akun Discord untuk melihat ranking dan terhubung dengan trader lain."
+      />
+    );
+  }
 
   return (
     <div className="space-y-6 pb-16 md:pb-8 animate-fade-in font-poppins">
@@ -154,7 +168,7 @@ export default function LeaderboardPage() {
               <tbody className="divide-y divide-[#E4E9E6]">
                 {filteredEntries.map((entry) => (
                   <tr
-                    key={entry.username}
+                    key={entry.id || entry.username}
                     onClick={() => handleOpenUserPreview(entry)}
                     className={`hover:bg-[#F8FAF9] transition-colors cursor-pointer group font-medium ${
                       entry.isMe ? 'bg-[#E6F7F0]/40' : ''
@@ -250,7 +264,7 @@ export default function LeaderboardPage() {
         isOpen={isAddFriendOpen}
         onClose={() => setIsAddFriendOpen(false)}
         onFriendAdded={() => {
-          setIsAddFriendOpen(false);
+          fetchLeaderboard();
         }}
       />
 
@@ -258,7 +272,9 @@ export default function LeaderboardPage() {
         user={selectedUser}
         isOpen={isProfileModalOpen}
         onClose={() => setIsProfileModalOpen(false)}
-        onAddFriend={() => {}}
+        onAddFriend={() => {
+          fetchLeaderboard();
+        }}
       />
     </div>
   );

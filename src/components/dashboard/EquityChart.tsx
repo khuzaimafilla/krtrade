@@ -2,7 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { TradeLog, AccountCurrency, formatCurrencyAmount } from '@/types';
-import { TrendingUp, ArrowUpRight, ShieldCheck } from 'lucide-react';
+import { TrendingUp, ArrowUpRight, ArrowDownRight, ShieldCheck } from 'lucide-react';
 
 interface EquityChartProps {
   trades: TradeLog[];
@@ -44,11 +44,14 @@ export default function EquityChart({ trades, initialBalance = 10000, currency =
     return max * 1.02;
   }, [points]);
 
-  const totalReturnPercent = useMemo(() => {
-    const last = points[points.length - 1]?.value || initialBalance;
-    if (initialBalance === 0) return '0.00';
-    return (((last - initialBalance) / initialBalance) * 100).toFixed(2);
+  const totalReturnValue = useMemo(() => {
+    const last = points[points.length - 1]?.value ?? initialBalance;
+    if (initialBalance === 0) return 0;
+    return ((last - initialBalance) / initialBalance) * 100;
   }, [points, initialBalance]);
+
+  const totalReturnPercent = totalReturnValue.toFixed(2);
+  const isPositiveReturn = totalReturnValue >= 0;
 
   // Generate SVG Path
   const width = 600;
@@ -102,9 +105,13 @@ export default function EquityChart({ trades, initialBalance = 10000, currency =
             <p className="text-[10px] uppercase tracking-wider font-extrabold text-[#6B7C72]">
               Return Rate
             </p>
-            <p className="text-sm font-extrabold text-[#05C46B] flex items-center">
-              +{totalReturnPercent}%
-              <ArrowUpRight className="w-4 h-4 ml-0.5" />
+            <p className={`text-sm font-extrabold flex items-center ${isPositiveReturn ? 'text-[#05C46B]' : 'text-[#FF4D4D]'}`}>
+              {isPositiveReturn ? '+' : ''}{totalReturnPercent}%
+              {isPositiveReturn ? (
+                <ArrowUpRight className="w-4 h-4 ml-0.5" />
+              ) : (
+                <ArrowDownRight className="w-4 h-4 ml-0.5" />
+              )}
             </p>
           </div>
           <div className="h-6 w-px bg-[#E4E9E6]" />

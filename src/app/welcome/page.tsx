@@ -24,7 +24,7 @@ export default function WelcomePage() {
           {/* Badge */}
           <div className="inline-flex px-4 py-1.5 bg-slate-50 border border-slate-100 rounded-full">
             <p className="text-[10px] font-black text-slate-500 tracking-widest uppercase flex items-center space-x-1">
-              <span>[ 💎 PORTAL TRADING ORANG KAYA 💎 ]</span>
+              <span>PORTAL TRADING ORANG KAYA</span>
             </p>
           </div>
 
@@ -96,7 +96,7 @@ export default function WelcomePage() {
           {/* Security note */}
           <div className="flex items-center justify-center gap-1.5 text-slate-400 text-[10px] font-semibold pt-2">
             <ShieldCheck className="w-3.5 h-3.5 text-[#10B981]" />
-            <span>🔒 Encrypted & Verified Trading System</span>
+            <span>Encrypted & Verified Trading System</span>
           </div>
         </div>
       </div>

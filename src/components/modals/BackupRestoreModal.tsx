@@ -20,7 +20,7 @@ interface BackupRestoreModalProps {
   trades: TradeLog[];
   profile?: Partial<UserProfile>;
   groups?: TradingGroup[];
-  onRestoreComplete: (backup: KRBackupData) => void;
+  onRestoreComplete: (backup: KRBackupData) => void | Promise<void>;
 }
 
 type Tab = 'export' | 'import';
@@ -79,7 +79,7 @@ export default function BackupRestoreModal({
     if (!parsedBackup) return;
     setIsImporting(true);
     try {
-      onRestoreComplete(parsedBackup);
+      await onRestoreComplete(parsedBackup);
       setImportDone(true);
       setParsedBackup(null);
       setTimeout(() => {

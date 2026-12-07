@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import AppLogo from '@/components/common/AppLogo';
@@ -29,7 +29,7 @@ import { isCreatorUser, AccountCurrency } from '@/types';
 
 export default function ProfilePage() {
   const { t } = useLanguage();
-  const { user, updateUser } = useAuth();
+  const { user, isGuest, updateUser, deleteAccount, loginWithDiscord } = useAuth();
 
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [email, setEmail] = useState(user?.email || '');
@@ -45,11 +45,24 @@ export default function ProfilePage() {
     user?.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.username || 'trader'}`
   );
 
+  // Sync form fields whenever user session finishes loading or updates
+  useEffect(() => {
+    if (!user) return;
+    setFullName(user.fullName || '');
+    setEmail(user.email || '');
+    setUsername(user.username || '');
+    setBio(user.bio || '');
+    setInitialBalance((user.initialBalance !== undefined ? user.initialBalance : 10000).toString());
+    setAccountCurrency(user.accountCurrency || 'USD');
+    setAvatarUrl(
+      user.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.username || 'trader'}`
+    );
+  }, [user]);
+
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [isConfirmSaveOpen, setIsConfirmSaveOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const { deleteAccount } = useAuth() as any; // Cast as any if TS complains
 
   const isCreator = isCreatorUser(username);
 
@@ -62,13 +75,9 @@ export default function ProfilePage() {
     const numBalance = parseFloat(initialBalance) || 0;
 
     await updateUser({
-      fullName,
-      email,
-      username,
       bio,
       initialBalance: numBalance,
       accountCurrency,
-      avatarUrl,
     });
 
     setIsConfirmSaveOpen(false);
@@ -100,6 +109,21 @@ export default function ProfilePage() {
           Kelola informasi identitas, foto profil, bio, dan kustomisasi saldo awal trading Anda
         </p>
       </div>
+
+      {isGuest && (
+        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-xs font-semibold text-amber-800">
+            <strong className="font-extrabold">Mode Guest:</strong> Perubahan profil (bio, saldo awal, mata uang) hanya disimpan di perangkat ini. Login dengan Discord untuk menyimpan permanen ke akun Anda.
+          </p>
+          <button
+            type="button"
+            onClick={() => loginWithDiscord()}
+            className="shrink-0 px-4 py-2 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white font-extrabold text-xs shadow-sm transition-colors"
+          >
+            Login Discord
+          </button>
+        </div>
+      )}
 
       {savedSuccess && (
         <div className="p-4 rounded-2xl bg-[#E6F7F0] border border-[#05C46B]/40 text-[#05C46B] font-bold text-sm flex items-center space-x-2 shadow-md animate-fade-in">
@@ -192,15 +216,19 @@ export default function ProfilePage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-[#1E2923] uppercase mb-1">
-                {t('username')}
+              <label className="block text-xs font-bold text-[#1E2923] uppercase mb-1 flex items-center space-x-1.5">
+                <span>{t('username')}</span>
+                <Lock className="w-3 h-3 text-[#6B7C72]" />
               </label>
               <input
                 type="text"
+                disabled
                 value={username}
-                onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-                className="w-full p-3.5 rounded-xl border border-[#E4E9E6] bg-[#F8FAF9] text-sm text-[#1E2923] font-semibold outline-none focus:border-[#05C46B]"
+                className="w-full p-3.5 rounded-xl border border-[#E4E9E6] bg-slate-100 text-sm text-[#6B7C72] font-semibold outline-none cursor-not-allowed"
               />
+              <p className="text-[10px] text-[#6B7C72] mt-1 font-medium">
+                Username dikunci permanen setelah onboarding.
+              </p>
             </div>
 
             <div className="space-y-2">
@@ -303,27 +331,29 @@ export default function ProfilePage() {
         </form>
       </div>
 
-      {/* Danger Zone */}
-      <div className="tradewire-card p-6 border-red-500/20 bg-red-50/50 mt-8">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h3 className="font-extrabold text-lg text-red-600 font-montserrat flex items-center space-x-2">
-              <AlertTriangle className="w-5 h-5" />
-              <span>Danger Zone</span>
-            </h3>
-            <p className="text-xs text-red-500/80 font-medium mt-1">
-              Menghapus akun akan melenyapkan seluruh data profil dan jurnal trading secara permanen.
-            </p>
+      {/* Danger Zone (Only for real logged-in accounts) */}
+      {!isGuest && (
+        <div className="tradewire-card p-6 border-red-500/20 bg-red-50/50 mt-8">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 className="font-extrabold text-lg text-red-600 font-montserrat flex items-center space-x-2">
+                <AlertTriangle className="w-5 h-5" />
+                <span>Danger Zone</span>
+              </h3>
+              <p className="text-xs text-red-500/80 font-medium mt-1">
+                Menghapus akun akan melenyapkan seluruh data profil dan jurnal trading secara permanen.
+              </p>
+            </div>
+            <button
+              onClick={() => setIsDeleteModalOpen(true)}
+              className="shrink-0 px-4 py-2.5 bg-white hover:bg-red-50 text-red-600 border border-red-200 font-extrabold text-xs rounded-xl shadow-sm transition-colors flex items-center justify-center space-x-2"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>Hapus Akun KRTrade</span>
+            </button>
           </div>
-          <button
-            onClick={() => setIsDeleteModalOpen(true)}
-            className="shrink-0 px-4 py-2.5 bg-white hover:bg-red-50 text-red-600 border border-red-200 font-extrabold text-xs rounded-xl shadow-sm transition-colors flex items-center justify-center space-x-2"
-          >
-            <Trash2 className="w-4 h-4" />
-            <span>Hapus Akun KRTrade</span>
-          </button>
         </div>
-      </div>
+      )}
 
       {/* Confirm Save Modal */}
       <ConfirmSaveModal

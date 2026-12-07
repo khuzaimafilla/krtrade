@@ -16,9 +16,9 @@ export default function SplashScreen() {
       return;
     }
 
-    // 4.5 second progress counter
+    // Snappy 1 second progress counter
     const startTime = Date.now();
-    const duration = 4500; // 4.5s load + 0.5s fade out = 5s total
+    const duration = 1000; // 1s load + 0.4s fade out
 
     const interval = setInterval(() => {
       const elapsed = Date.now() - startTime;
@@ -31,9 +31,9 @@ export default function SplashScreen() {
         setTimeout(() => {
           setIsVisible(false);
           sessionStorage.setItem('krtrade_splash_shown', 'true');
-        }, 500);
+        }, 400);
       }
-    }, 50);
+    }, 40);
 
     return () => clearInterval(interval);
   }, []);

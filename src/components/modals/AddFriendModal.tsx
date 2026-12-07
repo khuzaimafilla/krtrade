@@ -136,8 +136,8 @@ export default function AddFriendModal({ isOpen, onClose, onFriendAdded }: AddFr
     setIsPreviewOpen(true);
   };
 
-  const statusBadge = (uid: string) => {
-    const s = friendshipMap[uid];
+  const statusBadge = (targetUser: any) => {
+    const s = friendshipMap[targetUser.id];
     if (s === 'accepted') return (
       <span className="px-3 py-1.5 rounded-xl bg-[#E6F7F0] text-[#05C46B] text-xs font-extrabold border border-[#05C46B]/30 flex items-center space-x-1">
         <UserCheck className="w-3.5 h-3.5" />
@@ -153,7 +153,7 @@ export default function AddFriendModal({ isOpen, onClose, onFriendAdded }: AddFr
     return (
       <button
         type="button"
-        onClick={(e) => sendFriendRequest(uid, e)}
+        onClick={(e) => sendFriendRequest(targetUser, e)}
         className="px-3.5 py-1.5 rounded-xl bg-[#05C46B] hover:bg-[#04A75B] text-white text-xs font-extrabold shadow-sm flex items-center space-x-1 transition-all"
       >
         <UserPlus className="w-3.5 h-3.5" />
@@ -256,7 +256,7 @@ export default function AddFriendModal({ isOpen, onClose, onFriendAdded }: AddFr
                     >
                       <Eye className="w-3.5 h-3.5" />
                     </button>
-                    {statusBadge(res.id)}
+                    {statusBadge(res)}
                   </div>
                 </div>
               ))

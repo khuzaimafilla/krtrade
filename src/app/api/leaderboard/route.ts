@@ -1,97 +1,97 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/auth';
-import { LeaderboardEntry } from '@/types';
+import { LeaderboardEntry, TradingStyle } from '@/types';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    // 1. Fetch all users
-    const users = await prisma.user.findMany({
-      select: {
-        id: true,
-        username: true,
-        name: true,
-        image: true,
-        tradingStyle: true,
-        bio: true,
-      },
-    });
-
-    // 2. Fetch all trades for calculation
-    const trades = await prisma.trade.findMany({
-      select: {
-        userId: true,
-        pnl: true,
-      },
-    });
-
-    // 3. Map trades by userId for quick lookup
-    const tradesByUser = trades.reduce((acc, trade) => {
-      if (!acc[trade.userId]) acc[trade.userId] = [];
-      acc[trade.userId].push(trade);
-      return acc;
-    }, {} as Record<string, { pnl: number }[]>);
-
     const session = await auth();
-    let myFriendIds = new Set<string>();
-    let myGroupIds = new Set<string>();
-    let userGroupsMap: Record<string, string[]> = {};
-
-    if (session?.user?.id) {
-      const myId = session.user.id;
-      // Ambil pertemanan yang sudah ACCEPTED
-      const friendships = await prisma.friendship.findMany({
-        where: {
-          OR: [{ requesterId: myId }, { addresseeId: myId }],
-          status: 'ACCEPTED'
-        }
-      });
-      friendships.forEach(f => {
-        myFriendIds.add(f.requesterId === myId ? f.addresseeId : f.requesterId);
-      });
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Ambil semua keanggotaan grup untuk semua user agar tab Community berfungsi
-    const allMemberships = await prisma.groupMember.findMany({
-      select: { userId: true, groupId: true }
+    const myId = session.user.id;
+
+    // Run independent queries concurrently; aggregate trades in SQL instead of loading all trade rows
+    const [users, tradeTotals, tradeWins, friendships, allMemberships] = await Promise.all([
+      prisma.user.findMany({
+        select: {
+          id: true,
+          username: true,
+          name: true,
+          image: true,
+          tradingStyle: true,
+          bio: true,
+        },
+      }),
+      prisma.trade.groupBy({
+        by: ['userId'],
+        _count: { _all: true },
+        _sum: { pnl: true },
+      }),
+      prisma.trade.groupBy({
+        by: ['userId'],
+        where: { pnl: { gt: 0 } },
+        _count: { _all: true },
+      }),
+      prisma.friendship.findMany({
+        where: {
+          OR: [{ requesterId: myId }, { addresseeId: myId }],
+          status: 'ACCEPTED',
+        },
+        select: { requesterId: true, addresseeId: true },
+      }),
+      prisma.groupMember.findMany({
+        select: { userId: true, groupId: true },
+      }),
+    ]);
+
+    const totalsMap = new Map(
+      tradeTotals.map((t) => [t.userId, { count: t._count._all, pnl: t._sum.pnl ?? 0 }])
+    );
+    const winsMap = new Map(tradeWins.map((w) => [w.userId, w._count._all]));
+
+    const myFriendIds = new Set<string>();
+    friendships.forEach((f) => {
+      myFriendIds.add(f.requesterId === myId ? f.addresseeId : f.requesterId);
     });
-    allMemberships.forEach(m => {
+
+    const userGroupsMap: Record<string, string[]> = {};
+    allMemberships.forEach((m) => {
       if (!userGroupsMap[m.userId]) userGroupsMap[m.userId] = [];
       userGroupsMap[m.userId].push(m.groupId);
     });
 
-    // 4. Calculate stats for each user
     const entries: LeaderboardEntry[] = users.map((u) => {
-      const userTrades = tradesByUser[u.id] || [];
-      const totalTrades = userTrades.length;
-      const wins = userTrades.filter((t) => t.pnl > 0).length;
+      const stats = totalsMap.get(u.id);
+      const totalTrades = stats?.count ?? 0;
+      const totalPnl = Number((stats?.pnl ?? 0).toFixed(2));
+      const wins = winsMap.get(u.id) ?? 0;
       const winRate = totalTrades > 0 ? Math.round((wins / totalTrades) * 100) : 0;
-      const totalPnl = userTrades.reduce((sum, t) => sum + t.pnl, 0);
 
       return {
         id: u.id,
         rank: 0,
         username: u.username || '',
         fullName: u.name || u.username || 'Trader',
-        avatarUrl: u.image || `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.username}`,
+        avatarUrl: u.image || `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.username || u.id}`,
         bio: u.bio || 'Trader aktif KRTrade Platform.',
-        tradingStyle: (u.tradingStyle as any) || 'Scalping',
+        tradingStyle: (u.tradingStyle as TradingStyle) || 'Scalping',
         totalTrades,
         winRate,
         returnPercentage: 0,
         totalPnl,
         isFriend: myFriendIds.has(u.id),
-        isMe: false, // will be evaluated on the client
+        isMe: u.id === myId,
         groupIds: userGroupsMap[u.id] || [],
       };
     });
 
-    // 5. Sort by winRate (descending), then totalTrades (descending)
+    // Sort by winRate (descending), then totalTrades (descending)
     entries.sort((a, b) => b.winRate - a.winRate || b.totalTrades - a.totalTrades);
 
-    // 6. Assign rank
     entries.forEach((e, idx) => {
       e.rank = idx + 1;
     });

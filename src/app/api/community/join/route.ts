@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { auth } from '@/auth';
 
+export const dynamic = 'force-dynamic';
+
 export async function POST(req: Request) {
   try {
     const session = await auth();
@@ -10,23 +12,27 @@ export async function POST(req: Request) {
     }
 
     const { code } = await req.json();
+    const normalizedCode = typeof code === 'string' ? code.trim().toUpperCase() : '';
 
-    if (!code || code.trim().length !== 6) {
-      return NextResponse.json({ error: 'Kode grup tidak valid (harus 6 digit)' }, { status: 400 });
+    if (normalizedCode.length < 4 || normalizedCode.length > 6) {
+      return NextResponse.json(
+        { error: 'Kode grup tidak valid (harus 4-6 karakter)' },
+        { status: 400 }
+      );
     }
 
     const group = await prisma.group.findUnique({
-      where: { code: code.trim() },
+      where: { code: normalizedCode },
       include: {
-        members: true
-      }
+        members: true,
+      },
     });
 
     if (!group) {
       return NextResponse.json({ error: 'Grup tidak ditemukan' }, { status: 404 });
     }
 
-    const isAlreadyMember = group.members.some(m => m.userId === session.user.id);
+    const isAlreadyMember = group.members.some((m) => m.userId === session.user.id);
     if (isAlreadyMember) {
       return NextResponse.json({ error: 'Anda sudah bergabung dalam grup ini' }, { status: 400 });
     }
@@ -35,8 +41,8 @@ export async function POST(req: Request) {
       data: {
         groupId: group.id,
         userId: session.user.id,
-        role: 'MEMBER'
-      }
+        role: 'MEMBER',
+      },
     });
 
     return NextResponse.json({ success: true, groupId: group.id });

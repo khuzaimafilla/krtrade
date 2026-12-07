@@ -91,19 +91,22 @@ export interface Friendship {
 export function isCreatorUser(username?: string): boolean {
   if (!username) return false;
   const cleanName = username.toLowerCase().replace(/[^a-z0-9]/g, '');
-  return cleanName.includes('khuzaimafilla') || cleanName === 'khuzaimafilla';
+  return cleanName === 'khuzaimafilla';
 }
 
 export function formatCurrencyAmount(
   amount: number,
   currency: AccountCurrency = 'USD'
 ): string {
+  const safeAmount = Number.isFinite(amount) ? amount : 0;
+  const sign = safeAmount < 0 ? '-' : '';
+  const absAmount = Math.abs(safeAmount);
   if (currency === 'IDR') {
-    return `Rp ${Math.round(amount).toLocaleString('id-ID')}`;
+    return `${sign}Rp ${Math.round(absAmount).toLocaleString('id-ID')}`;
   }
   if (currency === 'CENT') {
     // Amount is already in USc (cent), just format with USc label
-    return `${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USc`;
+    return `${sign}${absAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USc`;
   }
-  return `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${sign}$${absAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }

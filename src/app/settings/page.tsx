@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
+import { formatCurrencyAmount } from '@/types';
 import AppLogo from '@/components/common/AppLogo';
 import CreatorBadge from '@/components/common/CreatorBadge';
 import { Globe, User, LogOut, ChevronRight, ShieldCheck, Sparkles } from 'lucide-react';
@@ -11,7 +12,7 @@ import LogoutConfirmModal from '@/components/modals/LogoutConfirmModal';
 
 export default function SettingsPage() {
   const { language, setLanguage, t } = useLanguage();
-  const { user, logout } = useAuth();
+  const { user, isGuest, logout, loginWithDiscord } = useAuth();
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
 
   return (
@@ -46,7 +47,7 @@ export default function SettingsPage() {
             </div>
             <p className="text-xs font-semibold text-[#6B7C72]">@{user?.username || 'khuzaimafilla'}</p>
             <p className="text-[11px] text-[#05C46B] font-extrabold mt-0.5">
-              Saldo Awal: ${(user?.initialBalance || 10000).toLocaleString()}
+              Saldo Awal: {formatCurrencyAmount(user?.initialBalance ?? 10000, user?.accountCurrency || 'USD')}
             </p>
           </div>
         </div>
@@ -111,6 +112,29 @@ export default function SettingsPage() {
           </button>
         </div>
       </div>
+
+      {/* Upgrade from Guest to Discord Card */}
+      {isGuest && (
+        <div className="tradewire-card p-6 bg-white border border-[#5865F2]/30">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 className="font-extrabold text-[#1E2923] text-base font-montserrat">
+                Login dengan Discord untuk Fitur Penuh
+              </h3>
+              <p className="text-xs text-[#6B7C72] mt-1 font-medium">
+                Buka akses Komunitas, Leaderboard, Pertemanan, dan sinkronisasi cloud otomatis.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => loginWithDiscord()}
+              className="px-5 py-2.5 bg-[#5865F2] hover:bg-[#4752C4] text-white font-extrabold text-xs rounded-xl shadow-md shadow-[#5865F2]/20 transition-all shrink-0"
+            >
+              Login via Discord
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Logout Account Card */}
       <div className="tradewire-card p-6 bg-white border border-[#FF4D4D]/20">

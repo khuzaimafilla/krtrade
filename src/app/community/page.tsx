@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { TradingGroup, GroupMemberDetail } from '@/types';
+import { TradingGroup } from '@/types';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import CreatorBadge from '@/components/common/CreatorBadge';
+import LoginRequiredGate from '@/components/common/LoginRequiredGate';
 import {
   Users,
   Plus,
@@ -20,21 +21,10 @@ import {
   XCircle,
 } from 'lucide-react';
 
-interface JoinRequest {
-  id: string;
-  groupId: string;
-  userId: string;
-  username: string;
-  fullName: string;
-  avatarUrl?: string;
-  requestedAt: string;
-}
-
 export default function CommunityPage() {
   const { t } = useLanguage();
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
   const [groups, setGroups] = useState<TradingGroup[]>([]);
-  const [joinRequests, setJoinRequests] = useState<JoinRequest[]>([]);
 
   // Create Group Modal State
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -63,6 +53,7 @@ export default function CommunityPage() {
 
   // ── Core data loader (extracted so Realtime can re-call it) ──────────────
   const loadGroups = useCallback(async () => {
+    if (isGuest) return;
     try {
       const res = await fetch('/api/community');
       if (res.ok) {
@@ -72,11 +63,13 @@ export default function CommunityPage() {
     } catch (err) {
       console.error('Error loading DB groups:', err);
     }
-  }, []);
+  }, [isGuest]);
 
   useEffect(() => {
-    loadGroups();
-  }, [loadGroups]);
+    if (!isGuest) {
+      loadGroups();
+    }
+  }, [loadGroups, isGuest]);
 
   const saveGroups = (updated: TradingGroup[]) => {
     setGroups(updated);
@@ -93,13 +86,14 @@ export default function CommunityPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: newGroupName,
-          description: newGroupDesc
-        })
+          code: newGroupCode,
+          description: newGroupDesc,
+        }),
       });
 
       if (res.ok) {
         showToast(`Grup "${newGroupName}" berhasil dibuat! Anda otomatis menjadi Admin.`);
-        loadGroups();
+        await loadGroups();
         setIsCreateOpen(false);
         setNewGroupName('');
         setNewGroupCode('');
@@ -108,7 +102,7 @@ export default function CommunityPage() {
         const errorData = await res.json();
         showToast(errorData.error || 'Gagal membuat grup', 'error');
       }
-    } catch (err) {
+    } catch {
       showToast('Gagal membuat grup', 'error');
     } finally {
       setIsCreating(false);
@@ -146,71 +140,7 @@ export default function CommunityPage() {
     setJoinMessage('');
   };
 
-  const handleAcceptRequest = async (request: JoinRequest) => {
-    // Add user to group as member
-    const newMember: GroupMemberDetail = {
-      id: request.userId,
-      username: request.username,
-      fullName: request.fullName,
-      avatarUrl: request.avatarUrl,
-      role: 'member',
-      joinedAt: new Date().toISOString(),
-    };
-
-    setGroups((prevGroups) => {
-      const updated = prevGroups.map((g) => {
-        if (g.id === request.groupId) {
-          const alreadyMember = g.members?.some((m) => m.id === request.userId);
-          if (alreadyMember) return g;
-          const updatedMembers = [...(g.members || []), newMember];
-          return {
-            ...g,
-            members: updatedMembers,
-            membersCount: updatedMembers.length,
-            isJoined: g.isJoined,
-          };
-        }
-        return g;
-      });
-      
-      // Update admin modal using the new groups state
-      if (selectedAdminGroup?.id === request.groupId) {
-        const updatedGroup = updated.find((g) => g.id === request.groupId);
-        if (updatedGroup) setSelectedAdminGroup(updatedGroup);
-      }
-      return updated;
-    });
-
-    // Save their joined state in localStorage
-    const userJoinedKey = `krtrade_joined_${request.userId}`;
-    const existing = JSON.parse(localStorage.getItem(userJoinedKey) || '[]');
-    localStorage.setItem(userJoinedKey, JSON.stringify([...new Set([...existing, request.groupId])]));
-
-    // Remove request
-    setJoinRequests((prev) => {
-      const filtered = prev.filter((r) => r.id !== request.id);
-      return filtered;
-    });
-
-
-
-
-
-    showToast(`@${request.username} berhasil diterima sebagai anggota!`);
-  };
-
-  const handleRejectRequest = (request: JoinRequest) => {
-    setJoinRequests((prev) => {
-      const filtered = prev.filter((r) => r.id !== request.id);
-      return filtered;
-    });
-
-
-
-    showToast(`Permintaan dari @${request.username} ditolak.`, 'error');
-  };
-
-  const handleLeaveGroup = (id: string) => {
+  const handleLeaveGroup = async (id: string) => {
     const group = groups.find((g) => g.id === id);
     if (!group) return;
 
@@ -220,26 +150,18 @@ export default function CommunityPage() {
       return;
     }
 
-    const userJoinedKey = user ? `krtrade_joined_${user.id}` : 'krtrade_joined_guest';
-    const updated = groups.map((g) => {
-      if (g.id === id) {
-        const filteredMembers = g.members?.filter((m) => m.id !== user?.id) || [];
-        const currentJoined = JSON.parse(localStorage.getItem(userJoinedKey) || '[]');
-        localStorage.setItem(
-          userJoinedKey,
-          JSON.stringify(currentJoined.filter((gid: string) => gid !== id))
-        );
-        return {
-          ...g,
-          isJoined: false,
-          members: filteredMembers,
-          membersCount: Math.max(1, filteredMembers.length),
-        };
+    try {
+      const res = await fetch(`/api/community/${id}/leave`, { method: 'POST' });
+      if (res.ok) {
+        await loadGroups();
+        showToast(`Anda telah keluar dari grup "${group.name}".`, 'info');
+      } else {
+        const errData = await res.json();
+        showToast(errData.error || 'Gagal keluar dari grup', 'error');
       }
-      return g;
-    });
-    saveGroups(updated);
-    showToast(`Anda telah keluar dari grup "${group.name}".`, 'info');
+    } catch {
+      showToast('Gagal keluar dari grup', 'error');
+    }
   };
 
   const handleDeleteGroup = async (id: string) => {
@@ -267,33 +189,57 @@ export default function CommunityPage() {
     }
   };
 
-  const handleKickMember = (groupId: string, memberId: string) => {
-    const updated = groups.map((g) => {
-      if (g.id === groupId) {
-        const filteredMembers = g.members?.filter((m) => m.id !== memberId) || [];
-        return {
-          ...g,
-          membersCount: Math.max(1, filteredMembers.length),
-          members: filteredMembers,
-        };
+  const handleKickMember = async (groupId: string, memberId: string) => {
+    try {
+      const res = await fetch(`/api/community/${groupId}/members/${memberId}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
+        const errData = await res.json();
+        showToast(errData.error || 'Gagal mengeluarkan anggota', 'error');
+        return;
       }
-      return g;
-    });
 
-    saveGroups(updated);
+      const updated = groups.map((g) => {
+        if (g.id === groupId) {
+          const filteredMembers = g.members?.filter((m) => m.id !== memberId) || [];
+          return {
+            ...g,
+            membersCount: Math.max(1, filteredMembers.length),
+            members: filteredMembers,
+          };
+        }
+        return g;
+      });
 
-    if (selectedAdminGroup && selectedAdminGroup.id === groupId) {
-      setSelectedAdminGroup((prev) =>
-        prev
-          ? {
-              ...prev,
-              membersCount: Math.max(1, (prev.members?.length || 1) - 1),
-              members: prev.members?.filter((m) => m.id !== memberId),
-            }
-          : null
-      );
+      saveGroups(updated);
+
+      if (selectedAdminGroup && selectedAdminGroup.id === groupId) {
+        setSelectedAdminGroup((prev) =>
+          prev
+            ? {
+                ...prev,
+                membersCount: Math.max(1, (prev.members?.length || 1) - 1),
+                members: prev.members?.filter((m) => m.id !== memberId),
+              }
+            : null
+        );
+      }
+
+      showToast('Anggota berhasil dikeluarkan dari grup.', 'info');
+    } catch {
+      showToast('Gagal mengeluarkan anggota', 'error');
     }
   };
+
+  if (isGuest) {
+    return (
+      <LoginRequiredGate
+        featureName="Komunitas & Grup Trading"
+        description="Fitur Komunitas melibatkan grup dan anggota trader lain. Login dengan akun Discord untuk melihat, membuat, atau bergabung ke grup trading."
+      />
+    );
+  }
 
   return (
     <div className="space-y-6 pb-16 md:pb-8 animate-fade-in font-poppins text-left">
@@ -355,7 +301,6 @@ export default function CommunityPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {groups.map((group) => {
           const isAdmin = group.createdBy === user?.id;
-          const pendingForThisGroup = joinRequests.filter((r) => r.groupId === group.id);
           const realMembersCount = group.members?.length || group.membersCount;
 
           return (
@@ -371,7 +316,7 @@ export default function CommunityPage() {
                         {group.name}
                       </h3>
                       <span className="text-[10px] font-extrabold text-[#6B7C72] bg-[#F8FAF9] px-2 py-0.5 rounded-md border border-[#E4E9E6]">
-                        CODE: {group.code}
+                        {group.isJoined ? `CODE: ${group.code}` : 'PRIVATE GROUP'}
                       </span>
                     </div>
                   </div>
@@ -405,9 +350,13 @@ export default function CommunityPage() {
                     <p className="text-[10px] uppercase font-extrabold text-[#6B7C72]">
                       {t('accumulativePnl')}
                     </p>
-                    <p className="text-sm font-extrabold text-[#05C46B] flex items-center justify-center mt-0.5">
+                    <p className={`text-sm font-extrabold flex items-center justify-center mt-0.5 ${group.totalPnl >= 0 ? 'text-[#05C46B]' : 'text-[#FF4D4D]'}`}>
                       <TrendingUp className="w-3.5 h-3.5 mr-1" />
-                      {group.totalPnl > 0 ? `+$${(group.totalPnl / 1000).toFixed(1)}k` : '$0'}
+                      {group.totalPnl === 0
+                        ? '$0'
+                        : Math.abs(group.totalPnl) >= 1000
+                        ? `${group.totalPnl > 0 ? '+' : '-'}$${(Math.abs(group.totalPnl) / 1000).toFixed(1)}k`
+                        : `${group.totalPnl > 0 ? '+' : '-'}$${Math.abs(group.totalPnl).toFixed(0)}`}
                     </p>
                   </div>
 
@@ -421,48 +370,6 @@ export default function CommunityPage() {
                     </p>
                   </div>
                 </div>
-
-                {/* Pending Requests (admin only) */}
-                {isAdmin && pendingForThisGroup.length > 0 && (
-                  <div className="mb-3 bg-amber-50 border border-amber-200 rounded-2xl p-3">
-                    <p className="text-xs font-extrabold text-amber-700 mb-2 flex items-center space-x-1">
-                      <Clock className="w-3.5 h-3.5" />
-                      <span>{pendingForThisGroup.length} Permintaan Bergabung</span>
-                    </p>
-                    <div className="space-y-1.5">
-                      {pendingForThisGroup.map((req) => (
-                        <div key={req.id} className="flex items-center justify-between bg-white rounded-xl p-2 border border-amber-100">
-                          <div className="flex items-center space-x-2">
-                            <img
-                              src={req.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${req.username}`}
-                              alt={req.username}
-                              className="w-7 h-7 rounded-full border border-[#05C46B] object-cover"
-                            />
-                            <span className="text-xs font-bold text-[#1E2923]">@{req.username}</span>
-                          </div>
-                          <div className="flex items-center space-x-1">
-                            <button
-                              type="button"
-                              onClick={() => handleAcceptRequest(req)}
-                              className="p-1.5 rounded-lg bg-[#E6F7F0] text-[#05C46B] hover:bg-[#05C46B] hover:text-white transition-all border border-[#05C46B]/30"
-                              title="Terima"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRejectRequest(req)}
-                              className="p-1.5 rounded-lg bg-[#FF4D4D]/10 text-[#FF4D4D] hover:bg-[#FF4D4D] hover:text-white transition-all border border-[#FF4D4D]/30"
-                              title="Tolak"
-                            >
-                              <XCircle className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
 
               {/* Action Buttons */}
@@ -495,12 +402,13 @@ export default function CommunityPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      setJoinCodeInput(group.code);
+                      setJoinCodeInput('');
+                      setJoinMessage('');
                       setIsJoinOpen(true);
                     }}
                     className="w-full py-2.5 rounded-xl font-extrabold text-xs bg-[#05C46B] text-white hover:bg-[#04A75B] shadow-md shadow-[#05C46B]/20 transition-all"
                   >
-                    Minta Bergabung
+                    Gabung dengan Kode
                   </button>
                 )}
               </div>
@@ -543,53 +451,6 @@ export default function CommunityPage() {
                 {selectedAdminGroup.createdBy === user?.id ? 'ADMIN CONTROL' : 'ANGGOTA VIEW'}
               </span>
             </div>
-
-            {/* Pending Requests in Modal (admin only) */}
-            {selectedAdminGroup.createdBy === user?.id && joinRequests.filter((r) => r.groupId === selectedAdminGroup.id).length > 0 && (
-              <div className="mb-4">
-                <p className="text-xs font-extrabold text-amber-600 mb-2 flex items-center space-x-1">
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>Permintaan Menunggu Persetujuan</span>
-                </p>
-                <div className="space-y-2">
-                  {joinRequests
-                    .filter((r) => r.groupId === selectedAdminGroup.id)
-                    .map((req) => (
-                      <div key={req.id} className="flex items-center justify-between p-3 rounded-2xl border border-amber-200 bg-amber-50">
-                        <div className="flex items-center space-x-3">
-                          <img
-                            src={req.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${req.username}`}
-                            alt={req.username}
-                            className="w-9 h-9 rounded-full border border-amber-300 object-cover"
-                          />
-                          <div>
-                            <span className="text-xs font-extrabold text-[#1E2923]">@{req.username}</span>
-                            <p className="text-[10px] text-[#6B7C72]">{req.fullName}</p>
-                          </div>
-                        </div>
-                        <div className="flex items-center space-x-1">
-                          <button
-                            type="button"
-                            onClick={() => handleAcceptRequest(req)}
-                            className="px-3 py-1.5 rounded-xl bg-[#E6F7F0] hover:bg-[#05C46B] text-[#05C46B] hover:text-white text-xs font-extrabold border border-[#05C46B]/30 flex items-center space-x-1 transition-all"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Terima</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleRejectRequest(req)}
-                            className="px-3 py-1.5 rounded-xl bg-[#FF4D4D]/10 hover:bg-[#FF4D4D] text-[#FF4D4D] hover:text-white text-xs font-extrabold border border-[#FF4D4D]/30 flex items-center space-x-1 transition-all"
-                          >
-                            <XCircle className="w-3.5 h-3.5" />
-                            <span>Tolak</span>
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                </div>
-              </div>
-            )}
 
             {/* Member List */}
             <p className="text-xs font-extrabold text-[#6B7C72] mb-2">Daftar Anggota</p>
@@ -710,14 +571,15 @@ export default function CommunityPage() {
 
               <div>
                 <label className="block text-xs font-bold text-[#1E2923] uppercase mb-1">
-                  Kode Undangan Unik (Max 6 Karakter)
+                  Kode Undangan Unik (4-6 Karakter)
                 </label>
                 <input
                   type="text"
+                  minLength={4}
                   maxLength={6}
                   required
                   value={newGroupCode}
-                  onChange={(e) => setNewGroupCode(e.target.value.toUpperCase())}
+                  onChange={(e) => setNewGroupCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
                   placeholder="PRO99"
                   className="w-full p-3 rounded-xl border border-[#E4E9E6] bg-[#F8FAF9] text-sm uppercase text-[#1E2923] font-bold outline-none focus:border-[#05C46B]"
                 />
@@ -770,19 +632,20 @@ export default function CommunityPage() {
             </button>
 
             <h3 className="text-xl font-extrabold text-[#1E2923] mb-1 font-montserrat">
-              Minta Bergabung ke Grup
+              Gabung ke Grup Trading
             </h3>
             <p className="text-xs text-[#6B7C72] mb-5 font-medium">
-              Masukkan kode komunitas. Permintaan Anda akan dikirim ke Admin untuk disetujui.
+              Masukkan kode undangan unik (4-6 karakter) dari admin grup untuk langsung bergabung.
             </p>
 
             <form onSubmit={handleRequestJoin} className="space-y-4">
               <input
                 type="text"
+                minLength={4}
                 maxLength={6}
                 required
                 value={joinCodeInput}
-                onChange={(e) => { setJoinCodeInput(e.target.value.toUpperCase()); setJoinMessage(''); }}
+                onChange={(e) => { setJoinCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')); setJoinMessage(''); }}
                 placeholder={t('groupCodePlaceholder')}
                 className="w-full p-3.5 text-center text-lg font-black tracking-widest uppercase rounded-xl border border-[#E4E9E6] bg-[#F8FAF9] text-[#1E2923] focus:border-[#05C46B] outline-none"
               />
@@ -805,7 +668,7 @@ export default function CommunityPage() {
                   type="submit"
                   className="py-2.5 bg-[#05C46B] hover:bg-[#04A75B] text-white font-extrabold text-xs rounded-xl shadow-md shadow-[#05C46B]/20 transition-all"
                 >
-                  Kirim Permintaan
+                  Gabung Sekarang
                 </button>
               </div>
             </form>

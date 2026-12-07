@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 
 export default function DashboardPage() {
-  const { user } = useAuth();
+  const { user, isGuest, loginWithDiscord } = useAuth();
   const { t } = useLanguage();
   const [trades, setTrades] = useState<TradeLog[]>([]);
   const [mounted, setMounted] = useState(false);
@@ -31,7 +31,7 @@ export default function DashboardPage() {
   useEffect(() => {
     setMounted(true);
     async function loadTrades() {
-      if (user) {
+      if (user?.id && !isGuest) {
         try {
           const res = await fetch('/api/trades');
           if (res.ok) {
@@ -47,7 +47,7 @@ export default function DashboardPage() {
       setTrades(getStoredTrades());
     }
     loadTrades();
-  }, [user]);
+  }, [user?.id, isGuest]);
 
   // Compute Metrics
   const currency = user?.accountCurrency || 'USD';
@@ -88,6 +88,22 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6 pb-16 md:pb-8 animate-fade-in font-poppins">
+      {/* Guest Mode Notice */}
+      {mounted && isGuest && (
+        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs font-semibold text-amber-800">
+            <span className="font-extrabold">Mode Guest Aktif:</span> Data jurnal Anda disimpan lokal di browser ini. Login dengan Discord untuk sinkronisasi cloud serta akses Komunitas &amp; Leaderboard.
+          </div>
+          <button
+            type="button"
+            onClick={() => loginWithDiscord()}
+            className="shrink-0 px-4 py-2 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white font-extrabold text-xs shadow-sm transition-colors"
+          >
+            Login Discord
+          </button>
+        </div>
+      )}
+
       {/* Greeting Banner */}
       <div className="p-6 rounded-3xl bg-gradient-to-r from-white via-[#E6F7F0]/40 to-white border border-[#E4E9E6] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -153,7 +169,7 @@ export default function DashboardPage() {
             </div>
           </div>
           <p className={`text-xl sm:text-2xl font-extrabold ${totalPnl >= 0 ? 'text-[#05C46B]' : 'text-[#FF4D4D]'}`}>
-            {totalPnl >= 0 ? '+' : ''}{formatCurrencyAmount(Math.abs(totalPnl), currency)}
+            {totalPnl > 0 ? '+' : ''}{formatCurrencyAmount(totalPnl, currency)}
           </p>
           <p className="text-[10px] text-[#6B7C72] font-medium mt-1">Net Cumulative PnL</p>
         </div>
@@ -281,7 +297,7 @@ export default function DashboardPage() {
                     </td>
                     <td className="p-3 text-[#1E2923]">{trd.lotSize}</td>
                     <td className="p-3 text-[#6B7C72]">
-                      {trd.entryPrice} $\rightarrow$ {trd.exitPrice}
+                      {trd.entryPrice} → {trd.exitPrice}
                     </td>
                     <td className="p-3 text-[#6B7C72]">{trd.strategy}</td>
                     <td
@@ -289,7 +305,7 @@ export default function DashboardPage() {
                         trd.pnl >= 0 ? 'text-[#05C46B]' : 'text-[#FF4D4D]'
                       }`}
                     >
-                      {trd.pnl >= 0 ? '+' : ''}{formatCurrencyAmount(Math.abs(trd.pnl), currency)}
+                      {trd.pnl > 0 ? '+' : ''}{formatCurrencyAmount(trd.pnl, currency)}
                     </td>
                   </tr>
                 ))}
